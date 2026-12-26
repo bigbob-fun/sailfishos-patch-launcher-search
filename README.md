@@ -48,6 +48,10 @@ The word list is `searchAliases`, in `Launcher.qml`. Each line is a desktop file
 
 `Launcher.qml` and `LauncherGrid.qml`, in `/usr/share/lipstick-jolla-home-qt5/launcher/`.
 
+## See also
+
+[Topic on the Sailfish OS forum](https://forum.sailfishos.org/t/38477): questions and feedback.
+
 ## Licence
 
 My changes: BSD 3-Clause, see [LICENSE](LICENSE). The context lines inside `unified_diff.patch` come from Jolla's files and remain under their original licence (proprietary, © Jolla Ltd.).
