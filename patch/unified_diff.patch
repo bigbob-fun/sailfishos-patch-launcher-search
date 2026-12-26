@@ -1,0 +1,391 @@
+--- a/usr/share/lipstick-jolla-home-qt5/launcher/Launcher.qml
++++ b/usr/share/lipstick-jolla-home-qt5/launcher/Launcher.qml
+@@ -19,7 +19,7 @@
+ SilicaListView {
+     id: launcherPager
+ 
+-    onVisibleChanged: if (!visible) { resetPosition(400) }
++    onVisibleChanged: if (!visible) { if (searchField) clearSearch(); resetPosition(400) }
+ 
+     property bool editMode: launcher.launcherEditMode
+     property alias openedChildFolder: launcher.openedChildFolder
+@@ -49,7 +49,7 @@
+     pressDelay: 0
+     quickScroll: false
+     interactive: {
+-        var interactive = !launcher.openedChildFolder && !Lipstick.compositor.launcherLayer.hinting
++        var interactive = !searching && !launcher.openedChildFolder && !Lipstick.compositor.launcherLayer.hinting
+         if (Lipstick.compositor.multitaskingHome) {
+             return interactive && !Lipstick.compositor.launcherLayer.pinned
+         } else {
+@@ -57,6 +57,199 @@
+         }
+     }
+ 
++    // bigbob.fun-launcher-search: application search field above the grid
++    readonly property bool searching: searchField.text.trim().length > 0
++    readonly property bool searchLanguageIsFrench: Qt.locale().name.substring(0, 2) === "fr"
++    property var searchIndex: []
++    property var searchResults: []
++
++    // Extra words for applications whose name does not tell what they do (accents already folded)
++    readonly property var searchAliases: ({
++        "fingerterm": "console shell ssh commande ligne command",
++        "ghosteel": "keepass password mot passe motdepasse",
++        "harbour-barcode": "qr code barres scanner lecteur",
++        "harbour-clipper": "video montage editeur editor",
++        "harbour-clipshare": "presse-papiers clipboard partage",
++        "harbour-dsnote": "dictee voix parole transcription traduction translate speech",
++        "harbour-ferry": "synchronisation fichiers files",
++        "harbour-find-my-device": "localiser trouver retrouver telephone",
++        "harbour-fintube": "youtube video",
++        "harbour-foilauth": "otp 2fa code authentificateur authenticator",
++        "harbour-foilpics": "photo image chiffre secret encrypted",
++        "harbour-gpsinfo": "satellite position localisation location",
++        "harbour-imira": "miracast ecran tv television screen cast",
++        "harbour-infc": "nfc tag badge",
++        "harbour-lautta": "fichiers files smb reseau partage nas video",
++        "harbour-localsend": "partage share envoyer fichiers files transfert",
++        "harbour-pure-maps": "carte plan navigation gps itineraire route",
++        "harbour-qrclip": "code presse-papiers clipboard",
++        "harbour-quick-launch": "raccourci lanceur shortcut",
++        "harbour-sailwave-radio": "radio musique music internet",
++        "harbour-seaprint": "imprimante imprimer impression printer",
++        "harbour-sfos-forum-viewer": "sailfish discussion",
++        "harbour-situations2application": "profil automatisation automation profile",
++        "harbour-sjournal": "journaux logs systeme system",
++        "harbour-storeman": "openrepos magasin boutique store installer",
++        "harbour-sysmetrics": "systeme system cpu memoire memory processeur",
++        "harbour-whatsup": "whatsapp messagerie message chat",
++        "harbour-yatsail": "kodi telecommande remote yatse tv",
++        "harbour-zensors": "capteur sensor",
++        "jolla-calculator": "calculatrice calcul maths calculator",
++        "jolla-calendar": "calendrier agenda rendez-vous rdv evenement anniversaire calendar",
++        "jolla-camera": "appareil photo camera video picture",
++        "jolla-clock": "horloge heure alarme reveil minuteur chronometre alarm timer clock",
++        "jolla-contacts": "contact personne carnet adresse annuaire people",
++        "jolla-email": "email e-mail mail courriel courrier message",
++        "jolla-gallery": "galerie photo image video picture gallery",
++        "jolla-mediaplayer": "musique audio chanson album media music player lecteur",
++        "jolla-messages": "sms mms texto message chat",
++        "jolla-notes": "note memo bloc-notes",
++        "jolla-settings": "reglage parametre configuration wifi wlan bluetooth compte vpn settings",
++        "mediainfo-gui": "video audio codec information",
++        "sail-recorder": "enregistreur enregistrer ecran screen capture video",
++        "sailfish-audiorecorder": "enregistreur dictaphone micro voix audio recorder",
++        "sailfish-browser": "navigateur internet web browser",
++        "sailfish-office": "pdf word excel document office tableur",
++        "sailfish-tutorial": "tutoriel aide didacticiel help",
++        "sailfish-weather": "meteo temps pluie temperature weather",
++        "sailfishos-chum-gui": "magasin boutique store installer",
++        "screenrecorder-gui": "enregistreur enregistrer ecran screen capture video",
++        "store-client": "boutique magasin jolla installer application store",
++        "voicecall-ui": "telephone appel appeler phone call",
++        "com.slack": "messagerie chat travail",
++        "com.microsoft.teams": "reunion visio messagerie chat meeting",
++        "com.azure.authenticator": "microsoft otp 2fa code mfa",
++        "com.google.android.apps.authenticator2": "google otp 2fa code mfa",
++        "com.aurora.store": "play google magasin boutique installer",
++        "org.fdroid.fdroid": "store magasin boutique installer libre",
++        "org.mozilla.firefox": "navigateur internet web browser",
++        "fr.laposte.lapostemobile": "colis courrier suivi facteur parcel",
++        "org.leetzone.android.yatsewidgetfree": "kodi telecommande remote tv"
++    })
++
++    function searchFold(text) {
++        return String(text || "").toLowerCase()
++                .replace(/[àáâãäåā]/g, "a").replace(/æ/g, "ae").replace(/[çćč]/g, "c")
++                .replace(/[ďđð]/g, "d").replace(/[èéêëēėęě]/g, "e").replace(/[ìíîïīį]/g, "i")
++                .replace(/[ñńň]/g, "n").replace(/[òóôõöøōő]/g, "o").replace(/œ/g, "oe")
++                .replace(/[řŕ]/g, "r").replace(/[śšş]/g, "s").replace(/ß/g, "ss").replace(/[ťţ]/g, "t")
++                .replace(/[ùúûüūůű]/g, "u").replace(/[ýÿ]/g, "y").replace(/[źżž]/g, "z")
++                .replace(/[\n\r]/g, " ").trim()
++    }
++
++    function searchWords(text) {
++        return text.split(/[\s.,;:_\-\/'’()&+]+/).filter(function(word) { return word.length > 0 })
++    }
++
++    function searchKeywords(desktopName, packageName, extra) {
++        // Parts of package names shared by most applications would match everything
++        var generic = ["com", "org", "net", "fr", "io", "app", "apps", "android", "client", "prod", "harbour",
++                       "ui", "gui", "sailfish", "sailfishos", "jolla", "the", "and", "for", "a", "an", "of"]
++        var raw = searchFold([packageName, packageName ? "" : desktopName, extra].join(" "))
++        var words = searchWords(raw).filter(function(word) { return generic.indexOf(word) < 0 })
++        var alias = searchAliases[packageName ? packageName.toLowerCase() : desktopName]
++        return alias ? words.concat(searchWords(alias)) : words
++    }
++
++    // 0 = exact name, 1 = name start, 2 = start of a word of the name (translated or not), 3 = inside the name, 4 = keyword, -1 = no match
++    function searchRank(entry, query) {
++        if (entry.name === query)
++            return 0
++        if (entry.name.indexOf(query) === 0)
++            return 1
++        var startsWith = function(token) {
++            return function(word) { return word.indexOf(token) === 0 }
++        }
++        var tokens = searchWords(query)
++        if (tokens.length === 0)
++            return -1
++        var worst = 0
++        for (var i = 0; i < tokens.length; ++i) {
++            var rank = -1
++            if (entry.nameWords.some(startsWith(tokens[i])))
++                rank = 2
++            else if (tokens[i].length > 1 && entry.name.indexOf(tokens[i]) >= 0)
++                rank = 3
++            else if (tokens[i].length > 1 && entry.keywords.some(startsWith(tokens[i])))
++                rank = 4
++            if (rank < 0)
++                return -1
++            worst = Math.max(worst, rank)
++        }
++        return worst
++    }
++
++    function searchFilter(index, text) {
++        var query = searchFold(text)
++        if (query.length === 0)
++            return []
++        var found = []
++        for (var i = 0; i < index.length; ++i) {
++            var rank = searchRank(index[i], query)
++            if (rank >= 0)
++                found.push({ "rank": rank, "entry": index[i] })
++        }
++        found.sort(function(a, b) {
++            return a.rank - b.rank || (a.entry.name < b.entry.name ? -1 : a.entry.name > b.entry.name ? 1 : 0)
++        })
++        return found.map(function(match) { return match.entry })
++    }
++
++    function searchCollect(model, folderTitle, entries) {
++        for (var i = 0; i < model.itemCount; ++i) {
++            var item = model.get(i)
++            if (!item)
++                continue
++            if (item.type === LauncherModel.Folder) {
++                searchCollect(item, item.title, entries)
++            } else if (item.type === LauncherModel.Application) {
++                var name = searchFold(item.title)
++                var desktopName = String(item.filePath).replace(/^.*\//, "").replace(/\.desktop$/, "")
++                entries.push({
++                    "item": item,
++                    "name": name,
++                    "nameWords": searchWords(name + " " + searchFold(item.titleUnlocalized || item.readValue("Name"))),
++                    "keywords": searchKeywords(desktopName, item.readValue("X-apkd-packageName"),
++                                               [item.readValue("Keywords"),
++                                                item.readValue("Comment"), item.desktopCategories.join(" "),
++                                                folderTitle].join(" "))
++                })
++            }
++        }
++        return entries
++    }
++
++    function rebuildSearchIndex() {
++        searchIndex = searchCollect(launcher.launcherModel, "", [])
++        updateSearch()
++    }
++
++    function updateSearch() {
++        searchResults = searchFilter(searchIndex, searchField.text)
++        searchView.positionViewAtBeginning()
++    }
++
++    function clearSearch() {
++        searchField.focus = false
++        searchField.text = ""
++    }
++
++    // Same steps as a tap on an icon of the grid (LauncherGrid.qml)
++    function launchSearchResult(item) {
++        if (!item || (item.readValue("X-apkd-packageName") != "" && !searchAppsupportPolicy.value))
++            return
++        searchField.focus = false
++        if (item.isUpdating) {
++            item.launchApplication()
++        } else {
++            Desktop.instance.switcher.activateWindowFor(item)
++        }
++        if (Lipstick.compositor.multitaskingHome) {
++            Lipstick.compositor.launcherLayer.hide()
++        }
++        Lipstick.compositor.launcherLayer.pinned = false
++    }
++
+     function resetPosition(delay) {
+         resetPositionTimer.interval = delay === undefined ? 1 : delay
+         resetPositionTimer.restart()
+@@ -277,6 +470,7 @@
+             }
+ 
+             rootFolder: true
++            visible: !launcherPager.searching
+             interactive: false
+             height: cellHeight * Math.ceil(count / columns) + (headerItem ? headerItem.height : 0)
+ 
+@@ -357,4 +551,123 @@
+             }
+         }
+     }
++
++    // bigbob.fun-launcher-search: field shown in the first row, kept free by LauncherGrid.reserveFirstRow
++    PolicyValue {
++        id: searchAppsupportPolicy
++
++        policyType: PolicyValue.AppsupportEnabled
++    }
++
++    Connections {
++        target: launcher.launcherModel
++        ignoreUnknownSignals: true
++        onItemCountChanged: if (launcherPager.searching) launcherPager.rebuildSearchIndex()
++    }
++
++    SearchField {
++        id: searchField
++
++        parent: launcherPager.contentItem
++        y: launcherPager.originY + launcher.statusBarHeight + launcher.topMargin
++           + Math.max(0, (launcher.realCellHeight - height) / 2)
++        width: launcherPager.width
++        visible: launcher.searchRowVisible && !launcher.openedChildFolder
++        enabled: !launcherPager.editMode
++        opacity: enabled ? 1.0 : Theme.opacityLow
++
++        placeholderText: launcherPager.searchLanguageIsFrench ? "Rechercher une application" : "Search applications"
++        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
++
++        EnterKey.iconSource: launcherPager.searchResults.length > 0 ? "image://theme/icon-m-enter-accept"
++                                                                    : "image://theme/icon-m-enter-close"
++        EnterKey.onClicked: {
++            if (launcherPager.searchResults.length > 0) {
++                launcherPager.launchSearchResult(launcherPager.searchResults[0].item)
++            } else {
++                focus = false
++            }
++        }
++
++        onActiveFocusChanged: {
++            if (activeFocus) {
++                launcherPager.rebuildSearchIndex()
++                if (Lipstick.compositor.multitaskingHome) {
++                    // Open the launcher completely if it is only peeking from the bottom
++                    Lipstick.compositor.setCurrentWindow(Lipstick.compositor.launcherLayer.window)
++                }
++            }
++        }
++        onTextChanged: launcherPager.updateSearch()
++    }
++
++    SilicaGridView {
++        id: searchView
++
++        parent: launcherPager.contentItem
++        anchors.horizontalCenter: parent.horizontalCenter
++        y: launcherPager.originY + launcher.statusBarHeight + launcher.topMargin + launcher.realCellHeight
++        width: launcher.width
++        height: Math.max(0, launcherPager.height - (y - launcherPager.originY) - pageStack.panelSize)
++        visible: launcherPager.searching
++        clip: true
++        currentIndex: -1
++        cellWidth: launcher.cellWidth
++        cellHeight: launcher.realCellHeight
++        model: launcherPager.searchResults
++
++        delegate: MouseArea {
++            id: searchDelegate
++
++            readonly property QtObject launcherItem: modelData.item
++            readonly property bool down: pressed && containsMouse
++
++            width: searchView.cellWidth
++            height: searchView.cellHeight
++            opacity: launcherItem && launcherItem.readValue("X-apkd-packageName") != "" && !searchAppsupportPolicy.value
++                     ? Theme.opacityLow : 1.0
++            onClicked: launcherPager.launchSearchResult(launcherItem)
++
++            LauncherIcon {
++                id: searchIcon
++
++                anchors {
++                    centerIn: parent
++                    verticalCenterOffset: Math.floor(-searchLabel.height / 2)
++                }
++                icon: searchDelegate.launcherItem ? searchDelegate.launcherItem.iconId : ""
++                pressed: searchDelegate.down
++            }
++
++            Label {
++                id: searchLabel
++
++                anchors {
++                    top: searchIcon.bottom
++                    topMargin: launcher.launcherItemSpacing
++                    left: parent.left
++                    right: parent.right
++                    leftMargin: Theme.paddingSmall/2
++                    rightMargin: Theme.paddingSmall/2
++                }
++                horizontalAlignment: implicitWidth > width ? Text.AlignLeft : Text.AlignHCenter
++                truncationMode: TruncationMode.Fade
++                color: searchDelegate.down ? Theme.highlightColor : Theme.primaryColor
++                font.pixelSize: launcher.launcherLabelFontSize
++                text: searchDelegate.launcherItem ? searchDelegate.launcherItem.title.replace(/\n|\r/g, " ") : ""
++                textFormat: Text.PlainText
++            }
++        }
++
++        Label {
++            anchors {
++                horizontalCenter: parent.horizontalCenter
++                top: parent.top
++                topMargin: Theme.paddingLarge
++            }
++            visible: launcherPager.searching && launcherPager.searchResults.length === 0
++            text: launcherPager.searchLanguageIsFrench ? "Aucune application trouvée" : "No application found"
++            color: Theme.secondaryHighlightColor
++        }
++    }
+ }
+--- a/usr/share/lipstick-jolla-home-qt5/launcher/LauncherGrid.qml
++++ b/usr/share/lipstick-jolla-home-qt5/launcher/LauncherGrid.qml
+@@ -45,7 +45,9 @@
+     }
+ 
+     // assuming this is enough for clock header
+-    property bool reserveFirstRow: launcherClockConfig.launcher_clock_visible
++    // or for the search field of the root launcher (bigbob.fun-launcher-search)
++    property bool reserveFirstRow: launcherClockConfig.launcher_clock_visible || rootFolder
++    readonly property bool searchRowVisible: rootFolder && !launcherClockConfig.launcher_clock_visible
+ 
+     signal itemLaunched
+ 
+@@ -106,7 +108,7 @@
+     // itself position them according to margins
+     pageHeight: launcherPager.height - topMargin - bottomMargin
+     cellHeight: Math.floor(launcherPager.height / rows)
+-    header: launcherClockConfig.launcher_clock_visible ? clockHeader : null
++    header: launcherClockConfig.launcher_clock_visible ? clockHeader : (rootFolder ? searchHeader : null)
+ 
+     ConfigurationGroup {
+         id: launcherClockConfig
+@@ -119,6 +121,16 @@
+     }
+ 
+     Component {
++        id: searchHeader
++
++        // One empty row: the search field itself is in Launcher.qml
++        Item {
++            width: gridview.width
++            height: gridview.cellHeight - gridview.statusBarHeight
++        }
++    }
++
++    Component {
+         id: clockHeader
+ 
+         Item {
