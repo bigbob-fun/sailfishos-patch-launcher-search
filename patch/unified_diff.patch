@@ -226,7 +226,7 @@
              interactive: false
              height: cellHeight * Math.ceil(count / columns) + (headerItem ? headerItem.height : 0)
  
-@@ -357,4 +551,123 @@
+@@ -357,4 +551,125 @@
              }
          }
      }
@@ -248,6 +248,7 @@
 +        id: searchField
 +
 +        parent: launcherPager.contentItem
++        z: 2
 +        y: launcherPager.originY + launcher.statusBarHeight + launcher.topMargin
 +           + Math.max(0, (launcher.realCellHeight - height) / 2)
 +        width: launcherPager.width
@@ -284,6 +285,7 @@
 +        id: searchView
 +
 +        parent: launcherPager.contentItem
++        z: 2 // above the MouseArea of the grid, which would take the taps
 +        anchors.horizontalCenter: parent.horizontalCenter
 +        y: launcherPager.originY + launcher.statusBarHeight + launcher.topMargin + launcher.realCellHeight
 +        width: launcher.width
