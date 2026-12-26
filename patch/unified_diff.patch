@@ -18,13 +18,71 @@
          if (Lipstick.compositor.multitaskingHome) {
              return interactive && !Lipstick.compositor.launcherLayer.pinned
          } else {
-@@ -57,6 +57,199 @@
+@@ -57,6 +57,257 @@
          }
      }
  
 +    // bigbob.fun-launcher-search: application search field above the grid
 +    readonly property bool searching: searchField.text.trim().length > 0
 +    readonly property bool searchLanguageIsFrench: Qt.locale().name.substring(0, 2) === "fr"
++    // Completely open: search field above the applications. Any other position (peeking, dragged, pinned):
++    // the complete rows of applications which are visible, then the field. Applications are moved in the normal layout only.
++    readonly property bool launcherFullyOpen: !Lipstick.compositor.multitaskingHome
++                                              || (Lipstick.compositor.launcherLayer.active
++                                                  && !Lipstick.compositor.launcherLayer.pinned
++                                                  && Lipstick.compositor.launcherLayer.absoluteExposure
++                                                     >= Lipstick.compositor.launcherLayer.maximumExposure - 1)
++    // Partly open launcher: its height is a whole number of rows, the one of the field included
++    function alignedExposure(exposure) {
++        var top = launcher.statusBarHeight + launcher.topMargin
++        var rows = Math.round((exposure - top) / launcher.realCellHeight)
++        return top + Math.max(2, Math.min(rows, launcher.rows - 1)) * launcher.realCellHeight
++    }
++    readonly property bool launcherSettled: launcher.searchRowVisible && Lipstick.compositor.launcherLayer.pinned
++                                            && !Lipstick.compositor.launcherLayer._moving
++    onLauncherSettledChanged: {
++        alignAnimation.stop()
++        if (launcherSettled)
++            alignTimer.restart()
++        else
++            alignTimer.stop()
++    }
++    Timer {
++        id: alignTimer
++
++        interval: 1 // LauncherLayer stores the position where the finger left it first
++        onTriggered: {
++            var layer = Lipstick.compositor.launcherLayer
++            var delta = launcherPager.alignedExposure(layer.absoluteExposure) - layer.absoluteExposure
++            // The position goes down to 0 when opening from the bottom or right edge, up to 0 from the other ones
++            alignAnimation.to = layer.pinPosition + (layer.pinPosition > 0 ? -delta : delta)
++            alignAnimation.restart()
++        }
++    }
++    NumberAnimation {
++        id: alignAnimation
++
++        target: Lipstick.compositor.launcherLayer
++        property: "pinPosition"
++        duration: 150
++        easing.type: Easing.InOutQuad
++    }
++    Binding {
++        // Launcher shown for a moment after a tap on the home screen: one row of applications and the field
++        target: Lipstick.compositor.launcherLayer
++        property: "hintHeight"
++        value: launcherPager.alignedExposure(0)
++        when: launcher.searchRowVisible && launcher.realCellHeight > 0
++    }
++
++    // Rows of applications which fit above the field in the visible part of the launcher, at least one
++    readonly property int visibleRows: {
++        var rowHeight = launcher.realCellHeight
++        var rows = Math.floor((Lipstick.compositor.launcherLayer.absoluteExposure - launcher.statusBarHeight
++                               - launcher.topMargin - (rowHeight + searchField.height) / 2) / rowHeight)
++        var maximum = Math.min(launcher.rows - 1, Math.ceil(launcher.count / launcher.columns))
++        return Math.max(1, Math.min(rows, maximum))
++    }
 +    property var searchIndex: []
 +    property var searchResults: []
 +
@@ -218,15 +276,17 @@
      function resetPosition(delay) {
          resetPositionTimer.interval = delay === undefined ? 1 : delay
          resetPositionTimer.restart()
-@@ -277,6 +470,7 @@
+@@ -277,6 +528,9 @@
              }
  
              rootFolder: true
++            rowsAboveSearch: searchRowVisible && !launcherPager.launcherFullyOpen
++                             && !launcherPager.searching && !launcherEditMode ? launcherPager.visibleRows : 0
 +            visible: !launcherPager.searching
              interactive: false
              height: cellHeight * Math.ceil(count / columns) + (headerItem ? headerItem.height : 0)
  
-@@ -357,4 +551,125 @@
+@@ -357,4 +611,131 @@
              }
          }
      }
@@ -247,10 +307,15 @@
 +    SearchField {
 +        id: searchField
 +
++        // Same movement as the icons (EditableGridDelegate)
++        property real rowOffset: launcher.rowsAboveSearch * launcher.realCellHeight
++        Behavior on rowOffset { NumberAnimation { duration: 150; easing.type: Easing.InOutQuad } }
++
 +        parent: launcherPager.contentItem
 +        z: 2
 +        y: launcherPager.originY + launcher.statusBarHeight + launcher.topMargin
 +           + Math.max(0, (launcher.realCellHeight - height) / 2)
++           + rowOffset
 +        width: launcherPager.width
 +        visible: launcher.searchRowVisible && !launcher.openedChildFolder
 +        enabled: !launcherPager.editMode
@@ -275,6 +340,7 @@
 +                if (Lipstick.compositor.multitaskingHome) {
 +                    // Open the launcher completely if it is only peeking from the bottom
 +                    Lipstick.compositor.setCurrentWindow(Lipstick.compositor.launcherLayer.window)
++                    Lipstick.compositor.launcherLayer.pinned = false
 +                }
 +            }
 +        }
@@ -354,7 +420,7 @@
  }
 --- a/usr/share/lipstick-jolla-home-qt5/launcher/LauncherGrid.qml
 +++ b/usr/share/lipstick-jolla-home-qt5/launcher/LauncherGrid.qml
-@@ -45,7 +45,9 @@
+@@ -45,7 +45,10 @@
      }
  
      // assuming this is enough for clock header
@@ -362,10 +428,11 @@
 +    // or for the search field of the root launcher (bigbob.fun-launcher-search)
 +    property bool reserveFirstRow: launcherClockConfig.launcher_clock_visible || rootFolder
 +    readonly property bool searchRowVisible: rootFolder && !launcherClockConfig.launcher_clock_visible
++    property int rowsAboveSearch // rows of applications shown above the search field
  
      signal itemLaunched
  
-@@ -106,7 +108,7 @@
+@@ -106,7 +109,7 @@
      // itself position them according to margins
      pageHeight: launcherPager.height - topMargin - bottomMargin
      cellHeight: Math.floor(launcherPager.height / rows)
@@ -374,7 +441,7 @@
  
      ConfigurationGroup {
          id: launcherClockConfig
-@@ -119,6 +121,16 @@
+@@ -119,6 +122,16 @@
      }
  
      Component {
@@ -391,3 +458,12 @@
          id: clockHeader
  
          Item {
+@@ -307,6 +320,8 @@
+             var rowInPage = Math.floor((index + indexOffset) % (gridview.columns * gridview.rows) / gridview.columns)
+             var pageNumber = Math.floor((model.index + indexOffset) / (gridview.columns * gridview.rows))
+             var pageStart = pageNumber * launcherPager.height
++            if (index < gridview.columns * gridview.rowsAboveSearch)
++                rowInPage -= 1
+             return gridview.originY + pageStart + gridview.topMargin + rowInPage * gridview.realCellHeight
+         }
+ 
