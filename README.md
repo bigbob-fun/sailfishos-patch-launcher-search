@@ -25,6 +25,8 @@ Tested only on the **Jolla Phone (2026)** with **Sailfish OS 5.2.0.23**.
 
 ## Where the field is
 
+<img src="screenshots/partly-open.gif" width="320" alt="App grid opening step by step: the field is below the visible rows, then at the top">
+
 - **Grid completely open**: at the top, above your apps.
 - **Grid partly open** (tap on the home screen, or swipe up and hold): below the visible rows of apps. The grid also settles on a whole number of rows, so that no row is cut.
 - **While you move icons**: at the top.
