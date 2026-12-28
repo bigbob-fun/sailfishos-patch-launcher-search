@@ -36,6 +36,14 @@ Tested only on the **Jolla Phone (2026)** with **Sailfish OS 5.2.0.23**.
 You need [developer mode](https://docs.sailfishos.org/Support/Help_Articles/Enabling_Developer_Mode/) and [Patchmanager](https://openrepos.net/content/patchmanager/patchmanager) 3.x.
 
 1. As root (`devel-su`), copy the `patch` folder to `/usr/share/patchmanager/patches/bigbob.fun-launcher-search/` (it must contain `patch.json` and `unified_diff.patch`).
+
+   In a terminal on the phone, open a root shell with `devel-su`, then:
+
+   ```
+   mkdir -p /usr/share/patchmanager/patches/bigbob.fun-launcher-search && cd /usr/share/patchmanager/patches/bigbob.fun-launcher-search
+   curl -fLO https://raw.githubusercontent.com/bigbob-fun/sailfishos-patch-launcher-search/HEAD/patch/patch.json
+   curl -fLO https://raw.githubusercontent.com/bigbob-fun/sailfishos-patch-launcher-search/HEAD/patch/unified_diff.patch
+   ```
 2. In Settings → Patchmanager, apply **Search field in the app grid (bigbob.fun)**.
 3. Restart the home screen. This closes the open applications.
 
